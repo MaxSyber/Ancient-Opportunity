@@ -9,14 +9,6 @@ export const SOCIAL_PLATFORMS = [
   { label: "Other/Personal Website", field: "website_url" },
 ];
 
-/** Fetches moderator-approved creator profiles through the read-only public RPC. */
-export async function getSocialListings() {
-  const { data, error } = await supabase.rpc("get_approved_social_listings");
-
-  if (error) throw error;
-  return (data ?? []).map(normalizeSocialListing);
-}
-
 /**
  * Atomically creates a pending creator listing and its private contact record.
  * Direct browser access to both tables remains disabled by the SQL policy script.

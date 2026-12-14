@@ -1,45 +1,18 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, GraduationCap, Plus } from "lucide-react";
-import { normalizeFieldSchoolRow } from "../data/fieldSchools";
 import { supabase } from "../supabaseClient";
 
-export default function FieldSchoolsTab() {
-  const [fieldSchools, setFieldSchools] = useState([]);
-  const [fieldSchoolsLoading, setFieldSchoolsLoading] = useState(true);
-  const [fieldSchoolsError, setFieldSchoolsError] = useState("");
+export default function FieldSchoolsTab({ listings }) {
+  const [fieldSchools, setFieldSchools] = useState(listings);
   const [showForm, setShowForm] = useState(false);
   const [selectedFieldSchool, setSelectedFieldSchool] = useState(null);
 
   useEffect(() => {
-    let isCurrent = true;
-
-    async function getFieldSchools() {
-      setFieldSchoolsLoading(true);
-      setFieldSchoolsError("");
-
-      const { data, error } = await supabase
-        .from("field_schools")
-        .select("id, program_name, location, website_url, start_date, end_date, application_deadline, cost, season_year, organization, format, methods_taught, program_description, is_active")
-        .order("start_date", { ascending: true, nullsFirst: false });
-
-      if (!isCurrent) return;
-
-      if (error) {
-        console.error("Error fetching field schools:", error);
-        setFieldSchoolsError(error.message);
-        setFieldSchoolsLoading(false);
-        return;
-      }
-
-      setFieldSchools((data ?? []).filter((row) => row.is_active !== false).map(normalizeFieldSchoolRow));
-      setFieldSchoolsLoading(false);
-    }
-
-    getFieldSchools();
-    return () => {
-      isCurrent = false;
-    };
-  }, []);
+    // The server includes programs still open in any time zone. Use the local date after hydration.
+    const now = new Date();
+    const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    setFieldSchools(listings?.filter(school => !school.endDate || school.endDate >= today));
+  }, [listings]);
 
   useEffect(() => {
     if (!selectedFieldSchool) return undefined;
@@ -79,7 +52,7 @@ export default function FieldSchoolsTab() {
       {showForm && <FieldSchoolForm onCancel={() => setShowForm(false)} />}
 
       <div className="field-school-grid">
-        {fieldSchools.map((fieldSchool) => (
+        {fieldSchools?.map((fieldSchool) => (
           <article
             className="field-school-card"
             key={fieldSchool.id}
@@ -116,23 +89,15 @@ export default function FieldSchoolsTab() {
           </article>
         ))}
 
-        {fieldSchoolsLoading && (
-          <div className="empty-state" role="status">
-            <GraduationCap size={28} />
-            <h3>Loading field schools…</h3>
-            <p>Connecting to the Supabase field schools table.</p>
-          </div>
-        )}
-
-        {!fieldSchoolsLoading && fieldSchoolsError && (
+        {!fieldSchools && (
           <div className="empty-state" role="alert">
             <GraduationCap size={28} />
             <h3>Could not load field schools.</h3>
-            <p>{fieldSchoolsError}</p>
+            <a href="/field-schools">Try again</a>
           </div>
         )}
 
-        {!fieldSchoolsLoading && !fieldSchoolsError && fieldSchools.length === 0 && (
+        {fieldSchools?.length === 0 && (
           <div className="empty-state">
             <GraduationCap size={28} />
             <h3>No field schools are currently listed.</h3>

@@ -1,28 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Bookmark,
   BriefcaseBusiness,
   Building2,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  ExternalLink,
   MapPin,
   Plus,
   Search,
   Star,
 } from "lucide-react";
+import JobDetails, { CompanyLogo } from "./JobDetails.jsx";
+import { jobPath } from "../utils/jobUrls.js";
 import { jobTitles, jobTypes } from "../data/jobs";
 import { supabase } from "../supabaseClient";
 
 const JOBS_PER_PAGE = 25;
 
 export default function JobsTab({
+  board,
   filteredJobs,
   selectedJob,
   setSelectedId,
-  savedIds,
-  toggleSaved,
   query,
   setQuery,
   datePosted,
@@ -38,8 +37,10 @@ export default function JobsTab({
   jobsError,
 }) {
   const [showJobForm, setShowJobForm] = useState(false);
-  const [showJobDetails, setShowJobDetails] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [modalId, setModalId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(board.page ?? 1);
+  const restoreBoard = useRef(board);
+  const modalJob = modalId && filteredJobs.find(job => job.id === modalId);
   const jobsColumnRef = useRef(null);
 
   const totalPages = Math.max(1, Math.ceil(filteredJobs.length / JOBS_PER_PAGE));
@@ -48,29 +49,62 @@ export default function JobsTab({
   const pageJobs = filteredJobs.slice(pageStart, pageStart + JOBS_PER_PAGE);
 
   useEffect(() => {
-    setCurrentPage(1);
+    if (!restoreBoard.current) setCurrentPage(1);
   }, [query, datePosted, selectedState, selectedJobTitles, type]);
 
   useEffect(() => {
+    if (jobsLoading) return;
     setCurrentPage((page) => Math.min(page, totalPages));
-  }, [totalPages]);
+    const previous = restoreBoard.current;
+    restoreBoard.current = null;
+    if (previous?.scrollY) window.scrollTo(0, previous.scrollY);
+  }, [jobsLoading, totalPages]);
 
   const changePage = (page) => {
     setCurrentPage(page);
-    setShowJobDetails(false);
     window.requestAnimationFrame(() => {
       jobsColumnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   };
 
   useEffect(() => {
-    if (!showJobDetails) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") setShowJobDetails(false);
+    function updateModal() {
+      const id = history.state?.jobId ?? null;
+      setModalId(id);
+      if (id) setSelectedId(id);
+    }
+    window.addEventListener("popstate", updateModal);
+    return () => window.removeEventListener("popstate", updateModal);
+  }, [setSelectedId]);
+
+  useEffect(() => {
+    function rememberBoard() {
+      if (jobsLoading || jobsError || location.pathname !== "/") return;
+      const filters = { query, datePosted, selectedState, selectedJobTitles, type, page: activePage };
+      // Back restores the exact entry. A fresh click on Jobs restores only the filters and page.
+      history.replaceState({ board: { ...filters, scrollY: window.scrollY } }, "");
+      try {
+        sessionStorage.setItem("ao.board", JSON.stringify(filters));
+      } catch {
+        // Back still works with browser storage disabled.
+      }
+    }
+    window.addEventListener("pagehide", rememberBoard);
+    return () => window.removeEventListener("pagehide", rememberBoard);
+  }, [jobsLoading, jobsError, query, datePosted, selectedState, selectedJobTitles, type, activePage]);
+
+  function openJob(event, job) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const snapshot = {
+      query, datePosted, selectedState, selectedJobTitles, type,
+      page: activePage, scrollY: window.scrollY, selectedId: job.id,
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showJobDetails]);
+    history.replaceState({ board: snapshot }, "");
+    history.pushState({ jobId: job.id, fromBoard: true }, "", jobPath(job));
+    setSelectedId(job.id);
+    setModalId(job.id);
+  }
 
   return (
     <>
@@ -141,21 +175,16 @@ export default function JobsTab({
                 className={selectedJob?.id === job.id ? "job-card selected" : "job-card"}
                 key={job.id}
               >
-                <button
-                  className="card-open-button"
-                  type="button"
-                  aria-label={`View details for ${job.title} at ${job.employer.name}`}
-                  onClick={() => {
-                    setSelectedId(job.id);
-                    setShowJobDetails(true);
-                  }}
-                />
                 <CompanyLogo job={job} iconSize={30} />
                 <div className="job-card-content">
                   <div className="job-card-top">
                     <div>
                       <span className="job-card-label">Title</span>
-                      <h3>{job.title}</h3>
+                      <h3>
+                        <a className="job-card-link" href={jobPath(job)} onClick={event => openJob(event, job)}>
+                          {job.title}<span className="sr-only"> at {job.employer.name}</span>
+                        </a>
+                      </h3>
                     </div>
                     <span className={job.source.isDirectPost ? "source-badge employer-post-badge" : "source-badge"}>{job.source.name}</span>
                   </div>
@@ -241,103 +270,32 @@ export default function JobsTab({
 
       </div>
 
-      {showJobDetails && selectedJob && (
-        <div className="job-detail-modal" role="presentation" onMouseDown={() => setShowJobDetails(false)}>
-          <section
-            className="detail-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="job-detail-heading"
-            onMouseDown={(event) => event.stopPropagation()}
-          >
-            <button className="modal-close" type="button" onClick={() => setShowJobDetails(false)} aria-label="Close job details">×</button>
-            <div className="detail-image" aria-hidden="true" />
-            <div className="detail-content">
-              <div className="detail-company-heading">
-                <CompanyLogo job={selectedJob} iconSize={24} detail />
-                <span className="source-badge">{selectedJob.employer.name}</span>
-              </div>
-              <h2 id="job-detail-heading">{selectedJob.title}</h2>
-              {selectedJob.description.html ? (
-                <div className="job-description-rich" dangerouslySetInnerHTML={{ __html: selectedJob.description.html }} />
-              ) : (
-                <p className="job-description-plain">{selectedJob.description.summary}</p>
-              )}
-              <dl className="detail-list">
-                <div><dt>Organization</dt><dd>{selectedJob.employer.name}</dd></div>
-                <div><dt>Location</dt><dd>{selectedJob.location.display}</dd></div>
-                <div><dt>Compensation</dt><dd>{selectedJob.compensation.display}</dd></div>
-                <div><dt>Schedule</dt><dd>{selectedJob.schedule}</dd></div>
-              </dl>
-              <div className="detail-actions">
-                {selectedJob.employer.website && (
-                  <a
-                    className="primary-action"
-                    href={selectedJob.employer.website}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="View company website"
-                    aria-describedby="view-company-tooltip"
-                  >
-                    <ExternalLink size={18} />View Company Website
-                  </a>
-                )}
-                {selectedJob.employer.website && <span className="sr-only" id="view-company-tooltip">View the hiring company website</span>}
-                {selectedJob.urls.apply && (
-                  <a
-                    className="primary-action"
-                    href={selectedJob.urls.apply}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Open the job application"
-                  >
-                    <ExternalLink size={18} />Apply
-                  </a>
-                )}
-                <button className={savedIds.has(selectedJob.id) ? "secondary-action saved" : "secondary-action"} type="button" onClick={() => toggleSaved(selectedJob.id)}><Bookmark size={18} />{savedIds.has(selectedJob.id) ? "Saved" : "Save"}</button>
-              </div>
-              <div className="freshness-note"><CalendarDays size={17} /><span>Posted {selectedJob.dates.postedLabel}</span></div>
-            </div>
-          </section>
-        </div>
+      {modalJob && (
+        <JobDialog job={modalJob} />
       )}
     </>
   );
 }
 
-function CompanyLogo({ job, iconSize, detail = false }) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const logoUrl = job.employer.logoUrl;
-
+function JobDialog({ job }) {
+  const dialog = useRef(null);
   useEffect(() => {
-    setImageFailed(false);
-  }, [logoUrl]);
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
 
-  const hasLogo = logoUrl && !imageFailed;
-  const className = [
-    "company-logo-placeholder",
-    detail ? "detail-company-logo" : "",
-    hasLogo ? "has-logo" : "",
-  ].filter(Boolean).join(" ");
-
+  const close = () => history.back();
   return (
-    <div className={className}>
-      {hasLogo ? (
-        <img
-          className="company-logo-image"
-          src={logoUrl}
-          alt={`${job.employer.name} logo`}
-          decoding="async"
-          onError={() => setImageFailed(true)}
-        />
-      ) : (
-        <Building2
-          size={iconSize}
-          role="img"
-          aria-label={`${job.employer.name} logo unavailable`}
-        />
-      )}
-    </div>
+    <dialog ref={dialog} className="job-detail-modal job-dialog" aria-labelledby="job-detail-heading"
+      onCancel={event => { event.preventDefault(); close(); }}
+      onClick={event => { if (event.target === dialog.current) close(); }}>
+      <section className="detail-panel">
+        <button className="modal-close" type="button" onClick={close} aria-label="Close job details">×</button>
+        <div className="detail-image" aria-hidden="true" />
+        <JobDetails job={job} />
+      </section>
+    </dialog>
   );
 }
 

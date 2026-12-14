@@ -4,6 +4,7 @@ export function normalizeFieldSchoolRow(row) {
     name: row.program_name,
     organization: row.organization || "Organization not listed",
     location: row.location || "Location not listed",
+    endDate: row.end_date,
     dates: formatDateRange(row.start_date, row.end_date),
     seasonYear: row.season_year || "Not specified",
     applicationDeadline: formatDate(row.application_deadline),

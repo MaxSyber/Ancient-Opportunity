@@ -1,0 +1,13 @@
+{
+  "redirects": [
+    { "source": "/jobs", "destination": "/", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/jobs/:slug", "destination": "/api/jobs/:slug" },
+    { "source": "/field-schools", "destination": "/api/sections/field-schools" },
+    { "source": "/conferences", "destination": "/api/sections/conferences" },
+    { "source": "/creators", "destination": "/api/sections/creators" },
+    { "source": "/field-equipment", "destination": "/api/sections/field-equipment" },
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" }
+  ]
+}

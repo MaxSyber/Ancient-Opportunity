@@ -50,8 +50,7 @@ Every importer should convert its source data into this shape before the listing
   urls: {
     sourcePosting: "canonical source listing URL",
     apply: "application URL"
-  },
-  savedByDefault: false
+  }
 }
 ```
 

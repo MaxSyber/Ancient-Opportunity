@@ -1,3 +1,5 @@
+import { publicLink } from "../utils/jobUrls.js";
+
 export const jobTitles = [
   "Any job title",
   "Archaeological Field Technician",
@@ -36,7 +38,7 @@ export function normalizeJobRow(row) {
     ?? formatCompensation(row);
 
   return {
-    id: String(row.id),
+    id: String(row.listing_id ?? row.id),
     source: {
       name: row.is_direct_post === true
         ? "Posted by Employer"
@@ -47,11 +49,11 @@ export function normalizeJobRow(row) {
       url: source.url ?? row.source_url ?? sourcePosting,
       isDirectPost: row.is_direct_post === true,
     },
-    title: row.posting_title ?? row.title ?? "Untitled archaeology position",
+    title: row.posting_title?.trim() || row.title?.trim() || "Untitled archaeology position",
     employer: {
       name: employerName,
       type: employer.type ?? row.employer_type ?? "Unknown",
-      website: employer.website ?? row.company_website ?? "",
+      website: publicLink(employer.website ?? row.company_website),
       logoUrl: companyLogoUrl(employerName),
     },
     location: {
@@ -86,9 +88,8 @@ export function normalizeJobRow(row) {
     },
     urls: {
       sourcePosting,
-      apply: urls.apply ?? row.apply_url ?? "",
+      apply: publicLink(urls.apply ?? row.apply_url),
     },
-    savedByDefault: row.savedByDefault ?? row.saved_by_default ?? false,
   };
 }
 

@@ -1,40 +1,14 @@
 import { useEffect, useState } from "react";
 import { ExternalLink, Globe2, Instagram, Music2, Podcast, Plus, UserPlus, X, Youtube } from "lucide-react";
-import { createSocialListing, getSocialListings, SOCIAL_PLATFORMS } from "../data/socialListings";
+import { createSocialListing, SOCIAL_PLATFORMS } from "../data/socialListings";
 
-export default function InfluencersTab() {
-  const [creators, setCreators] = useState([]);
-  const [creatorsLoading, setCreatorsLoading] = useState(true);
-  const [creatorsError, setCreatorsError] = useState("");
+export default function InfluencersTab({ creators }) {
   const [showForm, setShowForm] = useState(false);
   const [submittedName, setSubmittedName] = useState("");
   const [selectedCreator, setSelectedCreator] = useState(null);
   const [platformError, setPlatformError] = useState("");
   const [submissionError, setSubmissionError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    let isCurrent = true;
-
-    async function loadCreators() {
-      setCreatorsLoading(true);
-      setCreatorsError("");
-      try {
-        const listings = await getSocialListings();
-        if (isCurrent) setCreators(listings);
-      } catch (error) {
-        console.error("Error fetching social listings:", error);
-        if (isCurrent) setCreatorsError(error.message);
-      } finally {
-        if (isCurrent) setCreatorsLoading(false);
-      }
-    }
-
-    loadCreators();
-    return () => {
-      isCurrent = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (!selectedCreator) return undefined;
@@ -156,10 +130,9 @@ export default function InfluencersTab() {
 
       {submittedName && <p className="submission-success" role="status">Thanks! {submittedName} was submitted successfully and will appear after it has been reviewed.</p>}
       <div className="creator-grid" aria-label="Featured social media creators">
-        {creators.map((creator) => <CreatorCard creator={creator} key={creator.id} onSelect={() => setSelectedCreator(creator)} />)}
-        {creatorsLoading && <div className="empty-state" role="status"><UserPlus size={28} /><h3>Loading creators…</h3><p>Connecting to the social directory.</p></div>}
-        {!creatorsLoading && creatorsError && <div className="empty-state" role="alert"><UserPlus size={28} /><h3>Could not load creators.</h3><p>{creatorsError}</p></div>}
-        {!creatorsLoading && !creatorsError && creators.length === 0 && <div className="empty-state"><UserPlus size={28} /><h3>No creators are currently listed.</h3><p>Recommend an archaeology creator to help build the directory.</p></div>}
+        {creators?.map((creator) => <CreatorCard creator={creator} key={creator.id} onSelect={() => setSelectedCreator(creator)} />)}
+        {!creators && <div className="empty-state" role="alert"><UserPlus size={28} /><h3>Could not load creators.</h3><a href="/creators">Try again</a></div>}
+        {creators?.length === 0 && <div className="empty-state"><UserPlus size={28} /><h3>No creators are currently listed.</h3><p>Recommend an archaeology creator to help build the directory.</p></div>}
       </div>
 
       {selectedCreator && (

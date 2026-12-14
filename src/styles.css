@@ -116,6 +116,9 @@ button {
 }
 
 .section-tab {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   min-height: 38px;
   padding: 0 12px;
   border: 1px solid #405a52;
@@ -810,12 +813,6 @@ h1 {
   color: #6f4e00;
 }
 
-.secondary-action.saved {
-  border-color: #b88424;
-  background: #f5dfa9;
-  color: #3d2b09;
-}
-
 .job-card h3 {
   margin: 0;
   font-size: 1.12rem;
@@ -1059,7 +1056,8 @@ h1 {
   gap: 7px;
 }
 
-.footer-navigation button {
+.footer-navigation a {
+  text-decoration: none;
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -1068,8 +1066,8 @@ h1 {
   text-align: left;
 }
 
-.footer-navigation button:hover,
-.footer-navigation button:focus-visible {
+.footer-navigation a:hover,
+.footer-navigation a:focus-visible {
   color: #f4d889;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -1173,8 +1171,27 @@ h1 {
 }
 
 .conference-card h3 {
+  overflow-wrap: anywhere;
   font-size: 1.12rem;
   line-height: 1.3;
+}
+
+.conference-star {
+  margin-right: 6px;
+  vertical-align: -0.15em;
+  fill: #e6b451;
+  color: #956311;
+}
+
+.dark-mode .conference-star {
+  color: #ffda84;
+}
+
+.conference-card h3 span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.94rem;
+  font-weight: 600;
 }
 
 .conference-date,
@@ -1198,15 +1215,6 @@ h1 {
 .conference-description {
   color: #556259;
   line-height: 1.55;
-}
-
-.conference-deadline {
-  padding: 10px;
-  border-radius: 8px;
-  background: #f5dfa9;
-  color: #59400e;
-  font-size: 0.86rem;
-  font-weight: 800;
 }
 
 .conference-website {
@@ -1235,6 +1243,11 @@ h1 {
 .conference-website:focus-visible {
   outline: 3px solid #e6b451;
   outline-offset: 2px;
+}
+
+.conference-card .conference-website {
+  overflow-wrap: anywhere;
+  padding-block: 8px;
 }
 
 .conference-website svg {
@@ -2552,11 +2565,6 @@ h1 {
   color: #9de0c8;
 }
 
-.dark-mode .conference-deadline {
-  background: #51431f;
-  color: #f5dfa9;
-}
-
 .dark-mode .conference-website {
   background: #4fb391;
   color: #07120f;
@@ -2794,4 +2802,65 @@ h1 {
     min-width: 0;
     justify-content: center;
   }
+}
+
+.job-card-link { color: inherit; text-decoration: none; }
+.job-card-link::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.job-card-link:focus-visible::after { outline: 3px solid #1f6e5b; outline-offset: 3px; }
+
+.job-dialog {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  color: inherit;
+}
+
+.job-dialog:not([open]) { display: none; }
+.job-dialog::backdrop { background: transparent; }
+body:has(.job-dialog[open]) { overflow: hidden; }
+
+.job-page .hero-panel,
+.job-page main,
+.job-page .footer-bottom {
+  width: min(960px, 100%);
+  margin-inline: auto;
+}
+
+.job-page .hero-panel {
+  min-height: 120px;
+  flex-direction: row;
+  align-items: center;
+  padding: 14px clamp(12px, 3vw, 32px);
+}
+
+.job-brand,
+.board-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 800;
+}
+
+.job-brand { font-size: clamp(1.25rem, 4vw, 2.75rem); line-height: 1.05; }
+.job-brand img { width: clamp(48px, 12vw, 92px); height: auto; }
+.job-page .icon-button { min-width: 44px; }
+.job-page main { padding-inline: 16px; }
+.board-link { min-height: 60px; color: #1f6e5b; }
+.board-link:hover { text-decoration: underline; }
+.dark-mode .board-link { color: #77d6b3; }
+.job-page .detail-panel { position: static; }
+.job-page .detail-content { padding: clamp(18px, 4vw, 42px); gap: 22px; }
+.job-page h1 { font-size: clamp(1.7rem, 4vw, 2.65rem); line-height: 1.12; }
+.detail-content { overflow-wrap: anywhere; min-width: 0; }
+.detail-content > * { min-width: 0; }
+.detail-content .freshness-note { flex-wrap: wrap; }
+.detail-actions .secondary-action { display: inline-flex; gap: 8px; align-items: center; }
+.job-url { width: 100%; padding: 10px; }
+@media (max-width: 520px) {
+  .detail-content .detail-list { grid-template-columns: 1fr; }
+  .job-page .hero-panel { min-height: 88px; gap: 6px; }
 }

@@ -6,30 +6,35 @@ import ConferencesTab from "./components/ConferencesTab";
 import InfluencersTab from "./components/InfluencersTab";
 import FieldEquipmentStoresTab from "./components/FieldEquipmentStoresTab";
 import { normalizeJobRow } from "./data/jobs";
+import { useTheme } from "./utils/useTheme.js";
+import { isActive } from "./utils/jobEligibility.js";
 import { supabase } from "./supabaseClient";
+import { findSection, sections } from "./data/sections.js";
 
-const tabs = ["Jobs", "Field Schools", "Conferences", "Social Media Influencers", "Field Equipment Stores"];
-const tabLabels = {
-  Jobs: "Archaeology Jobs",
-  "Field Schools": "Archaeology Field Schools",
-  Conferences: "Archaeology Conferences",
-  "Social Media Influencers": "Archaeology Creators",
-  "Field Equipment Stores": "Archaeology Field Equipment Stores",
-};
+function restoreBoard() {
+  if (history.state?.board) return history.state.board;
+  try {
+    const from = new URL(document.referrer);
+    if (from.origin === location.origin && from.pathname !== "/" && findSection(from.pathname)) {
+      return JSON.parse(sessionStorage.getItem("ao.board")) ?? {};
+    }
+  } catch {
+    // Direct visits and browsers with disabled storage start with a fresh board.
+  }
+  return {};
+}
 
-export default function App() {
+function JobsBoard() {
   const [jobListings, setJobListings] = useState([]);
   const [jobsLoading, setJobsLoading] = useState(true);
   const [jobsError, setJobsError] = useState("");
-  const [query, setQuery] = useState("");
-  const [datePosted, setDatePosted] = useState("Any date");
-  const [selectedState, setSelectedState] = useState("Any state");
-  const [selectedJobTitles, setSelectedJobTitles] = useState([]);
-  const [type, setType] = useState("Any type");
-  const [darkMode, setDarkMode] = useState(false);
-  const [activeTab, setActiveTab] = useState("Jobs");
+  const [board] = useState(restoreBoard);
+  const [query, setQuery] = useState(board.query ?? "");
+  const [datePosted, setDatePosted] = useState(board.datePosted ?? "Any date");
+  const [selectedState, setSelectedState] = useState(board.selectedState ?? "Any state");
+  const [selectedJobTitles, setSelectedJobTitles] = useState(board.selectedJobTitles ?? []);
+  const [type, setType] = useState(board.type ?? "Any type");
   const [selectedId, setSelectedId] = useState(null);
-  const [savedIds, setSavedIds] = useState(() => new Set());
 
   useEffect(() => {
     let isCurrent = true;
@@ -38,7 +43,7 @@ export default function App() {
       setJobsLoading(true);
       setJobsError("");
 
-      let { data, error } = await supabase.rpc("get_ranked_jobs");
+      let { data, error } = await supabase.rpc("get_ranked_jobs").select("*,listing_id:id::text");
 
       if (error) {
         console.warn("Ranked jobs query unavailable; falling back to posted date ordering:", {
@@ -47,7 +52,7 @@ export default function App() {
         });
         ({ data, error } = await supabase
           .from("job_listings")
-          .select("*")
+          .select("*,listing_id:id::text")
           .eq("status", "approved")
           .order("posted_date", { ascending: false, nullsFirst: false }));
       }
@@ -61,10 +66,9 @@ export default function App() {
         return;
       }
 
-      const normalizedJobs = (data ?? []).map(normalizeJobRow);
+      const normalizedJobs = (data ?? []).filter(row => isActive(row)).map(normalizeJobRow);
       setJobListings(normalizedJobs);
-      setSelectedId(normalizedJobs[0]?.id ?? null);
-      setSavedIds(new Set(normalizedJobs.filter((job) => job.savedByDefault).map((job) => job.id)));
+      setSelectedId(board.selectedId ?? normalizedJobs[0]?.id ?? null);
       setJobsLoading(false);
     }
 
@@ -72,7 +76,7 @@ export default function App() {
     return () => {
       isCurrent = false;
     };
-  }, []);
+  }, [board]);
 
   const stateOptions = useMemo(() => [
     "Any state",
@@ -106,28 +110,66 @@ export default function App() {
   }, [jobListings, query, datePosted, selectedState, selectedJobTitles, type]);
 
   const selectedJob = filteredJobs.find((job) => job.id === selectedId) || filteredJobs[0] || jobListings[0];
-  const toggleSaved = (jobId) => {
-    setSavedIds((current) => {
-      const next = new Set(current);
-      next.has(jobId) ? next.delete(jobId) : next.add(jobId);
-      return next;
-    });
-  };
 
-  const addJob = (job) => {
-    setJobListings((current) => [job, ...current]);
-    setSelectedId(job.id);
-    setDatePosted("Any date");
-    setSelectedState("Any state");
-    setSelectedJobTitles([]);
-    setType("Any type");
-    setQuery("");
-  };
+  useEffect(() => {
+    // Forward can revisit a job after the visitor changed filters.
+    // If the board can no longer show that dialog, resolve the URL on the server.
+    function checkHistory(event) {
+      const id = event.state?.jobId;
+      if (id && !filteredJobs.some(job => job.id === id)) {
+        window.location.reload();
+      }
+    }
+    window.addEventListener("popstate", checkHistory);
+    return () => window.removeEventListener("popstate", checkHistory);
+  }, [filteredJobs]);
 
-  const openSection = (tab) => {
-    setActiveTab(tab);
+  return (
+    <JobsTab
+      filteredJobs={filteredJobs}
+      selectedJob={selectedJob}
+      setSelectedId={setSelectedId}
+      query={query}
+      setQuery={setQuery}
+      datePosted={datePosted}
+      setDatePosted={setDatePosted}
+      selectedState={selectedState}
+      setSelectedState={setSelectedState}
+      stateOptions={stateOptions}
+      selectedJobTitles={selectedJobTitles}
+      setSelectedJobTitles={setSelectedJobTitles}
+      type={type}
+      setType={setType}
+      board={board}
+      jobsLoading={jobsLoading}
+      jobsError={jobsError}
+    />
+  );
+}
+
+function SectionLinks({ current, footer = false }) {
+  function scrollToTop(event) {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
     window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  }
+
+  return sections.map(tab => (
+    <a
+      key={tab.path}
+      className={footer ? undefined : current === tab ? "section-tab active" : "section-tab"}
+      href={tab.path}
+      aria-current={current === tab ? "page" : undefined}
+      onClick={current === tab ? scrollToTop : undefined}
+    >
+      {tab.label}
+    </a>
+  ));
+}
+
+export default function App({ path = "/", listings, year = new Date().getFullYear() }) {
+  const { darkMode, toggleTheme } = useTheme();
+  const section = findSection(path);
 
   return (
     <div className={darkMode ? "app-shell dark-mode" : "app-shell"}>
@@ -135,38 +177,28 @@ export default function App() {
         <div className="hero-panel">
           <div className="brand-lockup">
             <img className="brand-logo" src="/Images/AO Primary.png" alt="" aria-hidden="true" />
-            <h1>Ancient Opportunity<span className="sr-only"> — Archaeology Jobs and Field Schools</span></h1>
+            <h1>Ancient Opportunity<span className="sr-only"> — {section.label}</span></h1>
             <span className="alpha-badge">Beta</span>
           </div>
           <div className="nav-actions">
-            <button className="icon-button" type="button" aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-pressed={darkMode} onClick={() => setDarkMode((current) => !current)}>
+            <button className="icon-button" type="button" aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"} title={darkMode ? "Switch to light mode" : "Switch to dark mode"} aria-pressed={darkMode} onClick={toggleTheme}>
               {darkMode ? <Sun size={20} /> : <Moon size={20} />}
             </button>
           </div>
           <nav className="tabs-band" aria-label="Ancient Opportunity sections">
             <div className="topbar-tabs">
-              {tabs.map((tab) => (
-                <button
-                  className={activeTab === tab ? "section-tab active" : "section-tab"}
-                  key={tab}
-                  type="button"
-                  aria-pressed={activeTab === tab}
-                  onClick={() => setActiveTab(tab)}
-                >
-                  {tabLabels[tab]}
-                </button>
-              ))}
+              <SectionLinks current={section} />
             </div>
           </nav>
         </div>
       </header>
 
       <main>
-        {activeTab === "Jobs" && <JobsTab filteredJobs={filteredJobs} selectedJob={selectedJob} setSelectedId={setSelectedId} savedIds={savedIds} toggleSaved={toggleSaved} query={query} setQuery={setQuery} datePosted={datePosted} setDatePosted={setDatePosted} selectedState={selectedState} setSelectedState={setSelectedState} stateOptions={stateOptions} selectedJobTitles={selectedJobTitles} setSelectedJobTitles={setSelectedJobTitles} type={type} setType={setType} addJob={addJob} jobsLoading={jobsLoading} jobsError={jobsError} />}
-        {activeTab === "Field Schools" && <FieldSchoolsTab />}
-        {activeTab === "Conferences" && <ConferencesTab />}
-        {activeTab === "Social Media Influencers" && <InfluencersTab />}
-        {activeTab === "Field Equipment Stores" && <FieldEquipmentStoresTab />}
+        {path === "/" && <JobsBoard />}
+        {path === "/field-schools" && <FieldSchoolsTab listings={listings} />}
+        {path === "/conferences" && <ConferencesTab />}
+        {path === "/creators" && <InfluencersTab creators={listings} />}
+        {path === "/field-equipment" && <FieldEquipmentStoresTab />}
       </main>
 
       <footer className="site-footer">
@@ -182,11 +214,7 @@ export default function App() {
           <nav className="footer-navigation" aria-label="Footer navigation">
             <h3>Explore</h3>
             <div>
-              {tabs.map((tab) => (
-                <button type="button" key={tab} onClick={() => openSection(tab)}>
-                  {tabLabels[tab]}
-                </button>
-              ))}
+              <SectionLinks current={section} footer />
             </div>
           </nav>
 
@@ -201,7 +229,7 @@ export default function App() {
         </div>
 
         <div className="footer-bottom">
-          <p>© {new Date().getFullYear()} Ancient Opportunity</p>
+          <p>© {year} Ancient Opportunity</p>
           <p>Always verify listing details with the original organization before applying.</p>
         </div>
       </footer>
